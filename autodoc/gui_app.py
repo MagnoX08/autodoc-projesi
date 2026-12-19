@@ -8,7 +8,6 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 from autodoc.audit import RepoGraph
 from autodoc.ingest import ingest_source
-from autodoc.llm.runner import build_provider, run_documentation
 from autodoc.output.checker import run_check
 from autodoc.output.readme_gen import generate_readme
 from autodoc.output.writer import ASTInvarianceError
