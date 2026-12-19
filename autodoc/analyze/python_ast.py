@@ -133,7 +133,7 @@ class PythonASTAdapter(LanguageAdapter):
 
     def extract_symbols(self, file_record: FileRecord) -> list[SymbolInfo]:
         try:
-            tree = ast.parse(file_record.content)
+            tree = ast.parse(file_record.content.lstrip("\ufeff") if isinstance(file_record.content, str) else file_record.content)
         except SyntaxError:
             return []
 
@@ -233,7 +233,7 @@ class PythonASTAdapter(LanguageAdapter):
 
     def extract_imports(self, file_record: FileRecord) -> list[ImportEdge]:
         try:
-            tree = ast.parse(file_record.content)
+            tree = ast.parse(file_record.content.lstrip("\ufeff") if isinstance(file_record.content, str) else file_record.content)
         except SyntaxError:
             return []
 
