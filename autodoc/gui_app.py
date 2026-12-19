@@ -6,11 +6,11 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-from autodoc.audit import RepoGraph
 from autodoc.ingest import ingest_source
-from autodoc.output.checker import run_check
+from autodoc.llm.runner import create_provider, generate_docs_for_graph
+from autodoc.output.checker import audit_graph, format_check_report, run_check
 from autodoc.output.readme_gen import generate_readme
-from autodoc.output.writer import ASTInvarianceError
+from autodoc.output.writer import apply_write_previews, build_write_previews
 
 
 class AutodocGUI(tk.Tk):
@@ -148,59 +148,71 @@ class AutodocGUI(tk.Tk):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _build_graph(self, target: Path):
+        ingested = ingest_source(target)
+        if hasattr(ingested, "graph"):
+            return ingested.graph
+        if hasattr(ingested, "symbols") and hasattr(ingested, "edges"):
+            return ingested
+        from autodoc.analyze.graph import build_repo_graph
+        return build_repo_graph(ingested)
+
+    def _generate_docs(self, graph):
+        provider_name = self.provider_var.get().strip() or "heuristic"
+        model = self.model_var.get().strip() or None
+        lang = self.lang_var.get().strip() or "tr"
+        provider = create_provider(provider_name, model=model)
+        try:
+            return generate_docs_for_graph(graph, provider=provider, lang=lang)
+        except TypeError:
+            return generate_docs_for_graph(graph, provider, lang)
+
     def _action_readme(self, target: Path) -> None:
         self._apply_env_overrides()
-        ingested = ingest_source(target)
-        provider = create_provider(
-            provider_name=self.provider_var.get().strip() or "heuristic",
-            model=self.model_var.get().strip() or None,
-        )
-        summary = AnthropicProvider(
-            ingested,
-            provider=provider,
-            lang=self.lang_var.get().strip() or "tr",
-            fallback_heuristic=self.fallback_var.get(),
-        )
-        md = generate_readme(ingested, summary, project_name=self.project_var.get().strip() or "Autodoc Demo")
+        graph = self._build_graph(target)
+        suggestions = self._generate_docs(graph)
+        project_name = self.project_var.get().strip() or "Autodoc Demo"
+        lang = self.lang_var.get().strip() or "tr"
+        try:
+            md = generate_readme(graph, suggestions, project_name=project_name, lang=lang)
+        except TypeError:
+            md = generate_readme(graph, suggestions)
         self._last_readme_text = md
         self._append_output(md, clear=True)
 
     def _action_document(self, target: Path) -> None:
         self._apply_env_overrides()
-        ingested = ingest_source(target)
-        provider = create_provider(
-            provider_name=self.provider_var.get().strip() or "heuristic",
-            model=self.model_var.get().strip() or None,
-        )
-        result = AnthropicProvider(
-            ingested,
-            provider=provider,
-            lang=self.lang_var.get().strip() or "tr",
-            fallback_heuristic=self.fallback_var.get(),
-        )
-        diffs, applied = ASTInvarianceError(ingested, result, write=self.write_var.get())
+        graph = self._build_graph(target)
+        suggestions = self._generate_docs(graph)
+        previews = build_write_previews(graph, suggestions)
         mode = "WRITE" if self.write_var.get() else "DRY-RUN"
-        header = f"[{mode}] {len(applied)} dosya guncellendi.\n"
+        if self.write_var.get():
+            applied = apply_write_previews(previews)
+            count = len(applied) if hasattr(applied, "__len__") else len(previews)
+        else:
+            count = len(previews)
+        diffs = [getattr(p, "diff", None) or getattr(p, "unified_diff", None) or str(p) for p in previews]
+        header = f"[{mode}] {count} onizleme/dosya.\n"
         self._append_output(header + "\n".join(diffs or ["Degisiklik bulunamadi."]), clear=True)
 
     def _action_audit(self, target: Path) -> None:
-        ingested = ingest_source(target)
-        report = RepoGraph(ingested)
-        lines = [f"[{f.kind}] {f.file}:{f.line} ({f.symbol}): {f.message}" for f in report.findings]
+        graph = self._build_graph(target)
+        findings = audit_graph(graph)
+        lines = [
+            f"[{getattr(f, 'kind', 'stale')}] {getattr(f, 'file', '')}:{getattr(f, 'line', '')} ({getattr(f, 'symbol', '')}): {getattr(f, 'message', f)}"
+            for f in findings
+        ]
         self._append_output("\n".join(lines or ["Bayat dokuman bulunamadi."]), clear=True)
 
     def _action_check(self, target: Path) -> None:
         min_cov = float(self.min_cov_var.get().strip() or "50")
-        ingested = ingest_source(target)
-        check = run_check(ingested, min_coverage=min_cov)
-        lines = [
-            f"Status: {'PASS' if check.passed else 'FAIL'}",
-            f"Coverage: {check.covered}/{check.total} ({check.coverage_percent:.1f}% | min: {min_cov:.1f}%)",
-            f"Stale findings: {len(check.stale_findings)}",
-        ]
-        for f in check.stale_findings:
-            lines.append(f"  * [{f.kind}] {f.file}:{f.line} ({f.symbol}): {f.message}")
-        self._append_output("\n".join(lines), clear=True)
+        graph = self._build_graph(target)
+        report = run_check(graph, min_coverage=min_cov)
+        try:
+            text = format_check_report(report)
+        except Exception:
+            text = str(report)
+        self._append_output(text, clear=True)
 
     def _save_readme(self) -> None:
         if not self._last_readme_text:
