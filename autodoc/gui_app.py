@@ -149,7 +149,7 @@ class AutodocGUI(tk.Tk):
         threading.Thread(target=_worker, daemon=True).start()
 
     def _build_graph(self, target: Path):
-        ingested = ingest_source(target)
+        ingested = ingest_source(str(target))
         if hasattr(ingested, "graph"):
             return ingested.graph
         if hasattr(ingested, "symbols") and hasattr(ingested, "edges"):
@@ -235,3 +235,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
