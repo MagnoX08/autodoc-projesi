@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autodoc-multilang"
+version = "0.1.0"
+description = "Multilingual automated README, docstring/comment, and architecture diagram generator with AST ground-truth and security guardrails."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+treesitter = ["tree-sitter>=0.21.0", "tree-sitter-language-pack>=0.1.0"]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+autodoc = "autodoc.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
