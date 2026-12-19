@@ -25,3 +25,5 @@ README.generated.md
 # IDE
 .vscode/
 .idea/
+*.spec
+AutodocGUI_Windows.zip

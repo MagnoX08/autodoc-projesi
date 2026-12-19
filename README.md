@@ -51,3 +51,5 @@ set AUTODOC_BASE_URL=http://localhost:11434/v1
 set AUTODOC_MODEL=qwen2.5-coder:7b
 python -m autodoc readme examples/polyglot_sample --provider openai-compat --lang tr
 ```
+
+Masaustu arayuzu (Windows): Releases altindan AutodocGUI_Windows.zip indirip cikarin ve AutodocGUI.exe dosyasina cift tiklayin.
