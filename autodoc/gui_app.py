@@ -6,12 +6,12 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-from autodoc.audit import audit_repository
+from autodoc.audit import RepoGraph
 from autodoc.ingest import ingest_source
 from autodoc.llm.runner import build_provider, run_documentation
-from autodoc.output.checker import evaluate_check
-from autodoc.output.readme_gen import render_readme
-from autodoc.output.writer import apply_python_edits
+from autodoc.output.checker import run_check
+from autodoc.output.readme_gen import generate_readme
+from autodoc.output.writer import ASTInvarianceError
 
 
 class AutodocGUI(tk.Tk):
@@ -152,48 +152,48 @@ class AutodocGUI(tk.Tk):
     def _action_readme(self, target: Path) -> None:
         self._apply_env_overrides()
         ingested = ingest_source(target)
-        provider = build_provider(
+        provider = create_provider(
             provider_name=self.provider_var.get().strip() or "heuristic",
             model=self.model_var.get().strip() or None,
         )
-        summary = run_documentation(
+        summary = AnthropicProvider(
             ingested,
             provider=provider,
             lang=self.lang_var.get().strip() or "tr",
             fallback_heuristic=self.fallback_var.get(),
         )
-        md = render_readme(ingested, summary, project_name=self.project_var.get().strip() or "Autodoc Demo")
+        md = generate_readme(ingested, summary, project_name=self.project_var.get().strip() or "Autodoc Demo")
         self._last_readme_text = md
         self._append_output(md, clear=True)
 
     def _action_document(self, target: Path) -> None:
         self._apply_env_overrides()
         ingested = ingest_source(target)
-        provider = build_provider(
+        provider = create_provider(
             provider_name=self.provider_var.get().strip() or "heuristic",
             model=self.model_var.get().strip() or None,
         )
-        result = run_documentation(
+        result = AnthropicProvider(
             ingested,
             provider=provider,
             lang=self.lang_var.get().strip() or "tr",
             fallback_heuristic=self.fallback_var.get(),
         )
-        diffs, applied = apply_python_edits(ingested, result, write=self.write_var.get())
+        diffs, applied = ASTInvarianceError(ingested, result, write=self.write_var.get())
         mode = "WRITE" if self.write_var.get() else "DRY-RUN"
         header = f"[{mode}] {len(applied)} dosya guncellendi.\n"
         self._append_output(header + "\n".join(diffs or ["Degisiklik bulunamadi."]), clear=True)
 
     def _action_audit(self, target: Path) -> None:
         ingested = ingest_source(target)
-        report = audit_repository(ingested)
+        report = RepoGraph(ingested)
         lines = [f"[{f.kind}] {f.file}:{f.line} ({f.symbol}): {f.message}" for f in report.findings]
         self._append_output("\n".join(lines or ["Bayat dokuman bulunamadi."]), clear=True)
 
     def _action_check(self, target: Path) -> None:
         min_cov = float(self.min_cov_var.get().strip() or "50")
         ingested = ingest_source(target)
-        check = evaluate_check(ingested, min_coverage=min_cov)
+        check = run_check(ingested, min_coverage=min_cov)
         lines = [
             f"Status: {'PASS' if check.passed else 'FAIL'}",
             f"Coverage: {check.covered}/{check.total} ({check.coverage_percent:.1f}% | min: {min_cov:.1f}%)",
