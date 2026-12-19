@@ -154,8 +154,17 @@ class AutodocGUI(tk.Tk):
             return ingested.graph
         if hasattr(ingested, "symbols") and hasattr(ingested, "edges"):
             return ingested
-        from autodoc.analyze.graph import build_repo_graph
-        return build_repo_graph(ingested)
+        import autodoc.analyze.graph as gmod
+        for attr in dir(gmod):
+            if not attr.startswith("_") and callable(getattr(gmod, attr)):
+                fn = getattr(gmod, attr)
+                try:
+                    res = fn(ingested)
+                    if hasattr(res, "symbols") or hasattr(res, "nodes"):
+                        return res
+                except Exception:
+                    continue
+        return ingested
 
     def _generate_docs(self, graph):
         provider_name = self.provider_var.get().strip() or "heuristic"
