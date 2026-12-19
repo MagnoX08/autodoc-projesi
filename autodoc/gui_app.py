@@ -149,22 +149,17 @@ class AutodocGUI(tk.Tk):
         threading.Thread(target=_worker, daemon=True).start()
 
     def _build_graph(self, target: Path):
+        from autodoc.analyze.graph import analyze_repository
         ingested = ingest_source(str(target))
-        if hasattr(ingested, "graph"):
+        try:
+            graph = analyze_repository(ingested)
+        except TypeError:
+            graph = analyze_repository(str(target))
+        if hasattr(graph, "symbols") and getattr(graph, "symbols"):
+            return graph
+        if hasattr(ingested, "graph") and getattr(ingested.graph, "symbols", None):
             return ingested.graph
-        if hasattr(ingested, "symbols") and hasattr(ingested, "edges"):
-            return ingested
-        import autodoc.analyze.graph as gmod
-        for attr in dir(gmod):
-            if not attr.startswith("_") and callable(getattr(gmod, attr)):
-                fn = getattr(gmod, attr)
-                try:
-                    res = fn(ingested)
-                    if hasattr(res, "symbols") or hasattr(res, "nodes"):
-                        return res
-                except Exception:
-                    continue
-        return ingested
+        return graph
 
     def _generate_docs(self, graph):
         provider_name = self.provider_var.get().strip() or "heuristic"
