@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import os
 import threading
@@ -228,8 +228,19 @@ class AutodocGUI(tk.Tk):
             filetypes=[("Markdown", "*.md"), ("Tum dosyalar", "*.*")],
         )
         if out_path:
-            Path(out_path).write_text(self._last_readme_text, encoding="utf-8")
-            self.status_var.set(f"Kaydedildi: {out_path}")
+            md_path = Path(out_path)
+            md_path.write_text(self._last_readme_text, encoding="utf-8")
+            preview_note = ""
+            try:
+                from autodoc.output import write_html_preview
+                preview_path = md_path.with_suffix(".preview.html")
+                title = self.project_var.get().strip() if hasattr(self, "project_var") else "Autodoc Preview"
+                write_html_preview(self._last_readme_text, preview_path, title=title or "Autodoc Preview")
+                os.startfile(str(preview_path))
+                preview_note = f" | Onizleme: {preview_path.name}"
+            except Exception as exc:
+                preview_note = f" | Onizleme hatasi: {exc}"
+            self.status_var.set(f"Kaydedildi: {out_path}{preview_note}")
 
 
 def main() -> None:
