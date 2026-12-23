@@ -87,6 +87,7 @@ class AutodocGUI(tk.Tk):
             ttk.Button(actions, text="Audit", command=lambda: self._run_bg(self._action_audit)),
             ttk.Button(actions, text="Check", command=lambda: self._run_bg(self._action_check)),
             ttk.Button(actions, text="README Kaydet", command=self._save_readme),
+            ttk.Button(actions, text="HTML Onizle", command=self._open_html_preview),
         ]
         for idx, btn in enumerate(self.buttons):
             btn.grid(row=0, column=idx, padx=4, pady=4)
@@ -218,6 +219,23 @@ class AutodocGUI(tk.Tk):
             text = str(report)
         self._append_output(text, clear=True)
 
+    def _open_html_preview(self) -> None:
+        if not self._last_readme_text:
+            messagebox.showinfo("Bos", "Once 'README Uret' ile cikti olustur.")
+            return
+        try:
+            from autodoc.output import write_html_preview
+            import tempfile
+            raw_path = self.source_var.get().strip() if hasattr(self, "source_var") else ""
+            base_name = Path(raw_path).stem if raw_path else "autodoc_readme"
+            preview_path = Path(tempfile.gettempdir()) / f"{base_name}.preview.html"
+            title = self.project_var.get().strip() if hasattr(self, "project_var") else "Autodoc Preview"
+            write_html_preview(self._last_readme_text, preview_path, title=title or "Autodoc Preview")
+            os.startfile(str(preview_path))
+            self.status_var.set(f"Onizleme acildi: {preview_path.name}")
+        except Exception as exc:
+            messagebox.showerror("Onizleme Hatasi", str(exc))
+
     def _save_readme(self) -> None:
         if not self._last_readme_text:
             messagebox.showinfo("Bos", "Once 'README Uret' ile cikti olustur.")
@@ -228,19 +246,8 @@ class AutodocGUI(tk.Tk):
             filetypes=[("Markdown", "*.md"), ("Tum dosyalar", "*.*")],
         )
         if out_path:
-            md_path = Path(out_path)
-            md_path.write_text(self._last_readme_text, encoding="utf-8")
-            preview_note = ""
-            try:
-                from autodoc.output import write_html_preview
-                preview_path = md_path.with_suffix(".preview.html")
-                title = self.project_var.get().strip() if hasattr(self, "project_var") else "Autodoc Preview"
-                write_html_preview(self._last_readme_text, preview_path, title=title or "Autodoc Preview")
-                os.startfile(str(preview_path))
-                preview_note = f" | Onizleme: {preview_path.name}"
-            except Exception as exc:
-                preview_note = f" | Onizleme hatasi: {exc}"
-            self.status_var.set(f"Kaydedildi: {out_path}{preview_note}")
+            Path(out_path).write_text(self._last_readme_text, encoding="utf-8")
+            self.status_var.set(f"Kaydedildi: {out_path}")
 
 
 def main() -> None:
